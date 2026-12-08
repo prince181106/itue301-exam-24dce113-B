@@ -7,21 +7,30 @@ function notFoundHandler(req, res) {
 
 // Global error handler (4 parameters required by Express)
 function errorHandler(err, req, res, next) {
-  // Handle Mongoose validation or duplicate key errors cleanly
+  // Mongoose schema validation error -> 400 with list of messages
   if (err.name === "ValidationError") {
-    const firstMessage = Object.values(err.errors)
-      .map((e) => e.message)
-      .join(", ");
+    const errors = Object.values(err.errors).map((e) => e.message);
     return res.status(400).json({
       success: false,
-      message: firstMessage || "Validation error",
+      message: errors.join(", "),
+      errors,
     });
   }
 
+  // MongoDB duplicate key error (e.g. email or appointmentNo) -> 409
   if (err.code === 11000) {
+    const field = Object.keys(err.keyPattern || {})[0] || "field";
     return res.status(409).json({
       success: false,
-      message: "Duplicate record already exists",
+      message: `${field} already exists`,
+    });
+  }
+
+  // Mongoose invalid ObjectId (CastError) -> 400
+  if (err.name === "CastError") {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid ${err.path}: ${err.value}`,
     });
   }
 

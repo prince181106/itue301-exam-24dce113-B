@@ -127,7 +127,8 @@ function DoctorPanel() {
                     {item.doctorId?.name || "Doctor"}
                   </p>
                   <p>
-                    <strong>Date:</strong> {item.date}
+                    <strong>Date:</strong>{" "}
+                    {new Date(item.date).toLocaleDateString("en-GB")}
                   </p>
                   <p>
                     <strong>Time Slot:</strong> {item.timeSlot}

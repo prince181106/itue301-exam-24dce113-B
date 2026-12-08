@@ -15,7 +15,7 @@ const appointmentSchema = new mongoose.Schema(
   {
     appointmentNo: {
       type: String,
-      required: true,
+      required: [true, "Appointment number is required"],
       unique: true,
     },
     patientId: {
@@ -29,9 +29,8 @@ const appointmentSchema = new mongoose.Schema(
       required: [true, "Doctor ID is required"],
     },
     date: {
-      type: String,
+      type: Date,
       required: [true, "Date is required"],
-      match: [/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format"],
     },
     timeSlot: {
       type: String,
@@ -43,15 +42,14 @@ const appointmentSchema = new mongoose.Schema(
     },
     visitType: {
       type: String,
-      required: [true, "Visit type is required"],
       enum: {
         values: ["in-person", "video"],
         message: "Visit type must be in-person or video",
       },
+      default: "in-person",
     },
     fee: {
       type: Number,
-      required: [true, "Fee is required"],
       min: [0, "Fee cannot be negative"],
     },
     status: {
@@ -68,5 +66,9 @@ const appointmentSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Compound indexes for slot clash lookup and patient appointment history
+appointmentSchema.index({ doctorId: 1, date: 1, timeSlot: 1 });
+appointmentSchema.index({ patientId: 1, date: -1 });
 
 module.exports = mongoose.model("Appointment", appointmentSchema);

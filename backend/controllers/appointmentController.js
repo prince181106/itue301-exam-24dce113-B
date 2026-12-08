@@ -10,27 +10,26 @@ const NEXT_STATUS_MAP = {
 
 async function bookAppointment(req, res, next) {
   try {
-    const { doctorId, date, timeSlot, visitType } = req.body;
+    const { doctorId, date, timeSlot, visitType = "in-person" } = req.body;
 
+    // (a) Return 400 if doctor does not exist or is not available
     const doctor = await Doctor.findById(doctorId);
-    if (!doctor) {
-      return res.status(404).json({
-        success: false,
-        message: "Doctor not found",
-      });
-    }
-
-    if (!doctor.isAvailable) {
+    if (!doctor || !doctor.isAvailable) {
       return res.status(400).json({
         success: false,
-        message: "Doctor is currently unavailable",
+        message: !doctor
+          ? "Selected doctor does not exist"
+          : "Selected doctor is currently unavailable",
       });
     }
 
-    // Prevent double-booking the same doctor, date, and timeSlot
+    // Store date at midnight UTC so bookings for the same day compare equal
+    const normalizedDate = new Date(`${date}T00:00:00.000Z`);
+
+    // (b) Return 409 if the same doctor already has a non-cancelled appointment
     const existingSlot = await Appointment.findOne({
       doctorId,
-      date,
+      date: normalizedDate,
       timeSlot,
       status: { $ne: "cancelled" },
     });
@@ -42,18 +41,22 @@ async function bookAppointment(req, res, next) {
       });
     }
 
+    // (c) Compute fee on the server, ignoring any fee sent by the client
     const fee =
       visitType === "video"
         ? Math.round(doctor.consultationFee * 0.8)
         : doctor.consultationFee;
 
-    const appointmentNo = `MS-${Date.now().toString().slice(-6)}`;
+    // (d) Generate a unique appointmentNo
+    const randomDigits = Math.floor(100 + Math.random() * 900);
+    const appointmentNo = `MS${Date.now()}${randomDigits}`;
 
+    // (e) Save and return 201
     const appointment = await Appointment.create({
       appointmentNo,
       patientId: req.user.id,
       doctorId,
-      date,
+      date: normalizedDate,
       timeSlot,
       visitType,
       fee,
@@ -73,8 +76,8 @@ async function bookAppointment(req, res, next) {
 async function getMyAppointments(req, res, next) {
   try {
     const appointments = await Appointment.find({ patientId: req.user.id })
-      .populate("doctorId", "name specialization consultationFee")
-      .sort({ createdAt: -1 });
+      .populate("doctorId", "name specialization")
+      .sort({ date: -1 });
 
     res.status(200).json({
       success: true,
@@ -90,7 +93,7 @@ async function getAllAppointments(req, res, next) {
     const appointments = await Appointment.find()
       .populate("patientId", "name phone")
       .populate("doctorId", "name specialization")
-      .sort({ createdAt: -1 });
+      .sort({ date: -1 });
 
     res.status(200).json({
       success: true,
@@ -104,13 +107,6 @@ async function getAllAppointments(req, res, next) {
 async function cancelAppointment(req, res, next) {
   try {
     const { id } = req.params;
-
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid appointment ID",
-      });
-    }
 
     const appointment = await Appointment.findById(id);
     if (!appointment) {
@@ -151,13 +147,6 @@ async function updateAppointmentStatus(req, res, next) {
   try {
     const { id } = req.params;
 
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid appointment ID",
-      });
-    }
-
     const appointment = await Appointment.findById(id);
     if (!appointment) {
       return res.status(404).json({
@@ -166,15 +155,23 @@ async function updateAppointmentStatus(req, res, next) {
       });
     }
 
-    const nextStatus = NEXT_STATUS_MAP[appointment.status];
-    if (!nextStatus) {
+    const expectedNext = NEXT_STATUS_MAP[appointment.status];
+    if (!expectedNext) {
       return res.status(400).json({
         success: false,
         message: `Cannot advance appointment from '${appointment.status}'`,
       });
     }
 
-    appointment.status = nextStatus;
+    // If client specifies a target status, reject backward or skipped moves
+    if (req.body?.status && req.body.status !== expectedNext) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid status transition: '${appointment.status}' can only move to '${expectedNext}'`,
+      });
+    }
+
+    appointment.status = expectedNext;
     await appointment.save();
 
     res.status(200).json({

@@ -28,10 +28,16 @@ async function seedDatabase() {
           name: "Dr. Priya Shah",
           specialization: "Dermatologist",
           consultationFee: 600,
-          isAvailable: true,
+          isAvailable: false,
         },
       ]);
-      console.log("Seeded 3 doctors.");
+      console.log("Seeded 3 doctors (1 unavailable).");
+    } else {
+      await Doctor.updateOne(
+        { name: "Dr. Priya Shah" },
+        { $set: { isAvailable: false } }
+      );
+      console.log("Doctors already present; ensured Dr. Priya Shah isAvailable: false.");
     }
 
     const existingDoctorUser = await User.findOne({
