@@ -11,7 +11,7 @@ function ProtectedRoute({ children, requiredRole }) {
 
   // If a specific role is required (e.g., "doctor") and user role does not match
   if (requiredRole && role !== requiredRole) {
-    return <Navigate to="/book" replace />;
+    return <Navigate to="/my-appointments" replace />;
   }
 
   return children;

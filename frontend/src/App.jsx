@@ -16,7 +16,7 @@ function App() {
       <BrowserRouter>
         <NavBar />
         <main className="main-content">
-          <Suspense fallback={<p className="loading-text">Loading page...</p>}>
+          <Suspense fallback={<p className="loading-text">Loading doctor tools…</p>}>
             <Routes>
               <Route path="/" element={<LoginPage />} />
               <Route

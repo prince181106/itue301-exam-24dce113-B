@@ -1,105 +1,151 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import AppointmentCard from "../components/AppointmentCard";
 import { useAuth } from "../context/AuthContext";
-
-const API_BASE = "http://localhost:5000/api/v1";
-
-// Sample appointments for Task 1 offline preview
-const SAMPLE_APPOINTMENTS = [
-  {
-    appointmentNo: "MS-101",
-    doctorName: "Dr. Asha Patel",
-    date: "2026-12-10",
-    timeSlot: "09:30",
-    visitType: "video",
-    status: "booked",
-    fee: 400,
-  },
-  {
-    appointmentNo: "MS-102",
-    doctorName: "Dr. Rohan Mehta",
-    date: "2026-12-11",
-    timeSlot: "10:00",
-    visitType: "in-person",
-    status: "checked-in",
-    fee: 800,
-  },
-  {
-    appointmentNo: "MS-103",
-    doctorName: "Dr. Priya Shah",
-    date: "2026-12-12",
-    timeSlot: "11:30",
-    visitType: "in-person",
-    status: "completed",
-    fee: 600,
-  },
-];
+import { API_URL } from "../config/api";
 
 function MyAppointmentsPage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Client-side filter states
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [visitTypeFilter, setVisitTypeFilter] = useState("All");
 
   useEffect(() => {
     async function fetchMyAppointments() {
       setLoading(true);
+      setError("");
+
       try {
-        const response = await fetch(`${API_BASE}/appointments/my`, {
-          headers: { Authorization: `Bearer ${token}` },
+        const response = await fetch(`${API_URL}/appointments/my`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         });
-        if (!response.ok) throw new Error("Failed to fetch appointments");
+
+        if (response.status === 401) {
+          logout();
+          navigate("/");
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error("Unable to load your appointments. Please try again.");
+        }
+
         const data = await response.json();
         setAppointments(data.appointments || data);
       } catch {
-        // Fallback to localStorage / sample appointments when backend is offline
-        const saved = JSON.parse(
-          localStorage.getItem("medislot_demo_appointments") || "null"
-        );
-        setAppointments(saved && saved.length > 0 ? saved : SAMPLE_APPOINTMENTS);
+        setError("Unable to load your appointments. Please try again.");
       } finally {
         setLoading(false);
       }
     }
 
     fetchMyAppointments();
-  }, [token]);
+  }, [token, logout, navigate]);
 
   async function handleCancel(appointmentNo) {
-    try {
-      await fetch(`${API_BASE}/appointments/${appointmentNo}/cancel`, {
-        method: "PATCH",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch {
-      // Offline fallback: update local state & localStorage
-    }
+    const target = appointments.find(
+      (item) => item.appointmentNo === appointmentNo
+    );
+    const id = target?._id || appointmentNo;
 
-    setAppointments((prev) => {
-      const updated = prev.map((item) =>
-        item.appointmentNo === appointmentNo
-          ? { ...item, status: "cancelled" }
-          : item
+    try {
+      const response = await fetch(`${API_URL}/appointments/${id}/cancel`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.status === 401) {
+        logout();
+        navigate("/");
+        return;
+      }
+
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.message || "Unable to cancel appointment.");
+        return;
+      }
+
+      const updated = data.appointment || data;
+      // Update only that appointment in state from the API response
+      setAppointments((prev) =>
+        prev.map((item) =>
+          item.appointmentNo === appointmentNo || item._id === id
+            ? { ...item, ...updated, status: updated.status || "cancelled" }
+            : item
+        )
       );
-      localStorage.setItem("medislot_demo_appointments", JSON.stringify(updated));
-      return updated;
-    });
+    } catch {
+      setError("Unable to cancel appointment. Please try again.");
+    }
   }
+
+  // Combine both filters on the already-fetched array (no new API request)
+  const filteredAppointments = appointments.filter(
+    (a) =>
+      (statusFilter === "All" || a.status === statusFilter) &&
+      (visitTypeFilter === "All" || a.visitType === visitTypeFilter)
+  );
 
   return (
     <div className="page-container">
       <h2>My Appointments</h2>
 
-      {loading ? (
-        <p className="loading-text">Loading appointments...</p>
-      ) : appointments.length === 0 ? (
+      <div className="filters-bar">
+        <div className="filter-group">
+          <label htmlFor="statusFilter">Status:</label>
+          <select
+            id="statusFilter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="All">All</option>
+            <option value="booked">booked</option>
+            <option value="checked-in">checked-in</option>
+            <option value="in-consultation">in-consultation</option>
+            <option value="completed">completed</option>
+            <option value="cancelled">cancelled</option>
+          </select>
+        </div>
+
+        <div className="filter-group">
+          <label htmlFor="visitTypeFilter">Visit Type:</label>
+          <select
+            id="visitTypeFilter"
+            value={visitTypeFilter}
+            onChange={(e) => setVisitTypeFilter(e.target.value)}
+          >
+            <option value="All">All</option>
+            <option value="in-person">in-person</option>
+            <option value="video">video</option>
+          </select>
+        </div>
+      </div>
+
+      {loading && <p className="loading-text">Loading appointments...</p>}
+      {!loading && error && <p className="error-text">{error}</p>}
+
+      {!loading && !error && filteredAppointments.length === 0 && (
         <p>No appointments found.</p>
-      ) : (
+      )}
+
+      {!loading && !error && filteredAppointments.length > 0 && (
         <div className="appointments-grid">
-          {appointments.map((appt) => (
+          {filteredAppointments.map((appt) => (
             <AppointmentCard
-              key={appt.appointmentNo}
+              key={appt._id || appt.appointmentNo}
               appointmentNo={appt.appointmentNo}
-              doctorName={appt.doctorName}
+              doctorName={appt.doctorName || appt.doctorId?.name || "Doctor"}
               date={appt.date}
               timeSlot={appt.timeSlot}
               visitType={appt.visitType}

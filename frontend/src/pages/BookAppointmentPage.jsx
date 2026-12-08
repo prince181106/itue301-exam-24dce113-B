@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-
-const API_BASE = "http://localhost:5000/api/v1";
+import { API_URL } from "../config/api";
 
 const ALLOWED_TIME_SLOTS = [
   "09:00",
@@ -14,36 +14,13 @@ const ALLOWED_TIME_SLOTS = [
   "12:30",
 ];
 
-// Fallback doctors used only if backend is not running yet during Task 1
-const SAMPLE_DOCTORS = [
-  {
-    _id: "doc1",
-    name: "Dr. Asha Patel",
-    specialization: "General Physician",
-    consultationFee: 500,
-    isAvailable: true,
-  },
-  {
-    _id: "doc2",
-    name: "Dr. Rohan Mehta",
-    specialization: "Cardiologist",
-    consultationFee: 800,
-    isAvailable: true,
-  },
-  {
-    _id: "doc3",
-    name: "Dr. Priya Shah",
-    specialization: "Dermatologist",
-    consultationFee: 600,
-    isAvailable: true,
-  },
-];
-
 function BookAppointmentPage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
 
   const [doctors, setDoctors] = useState([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
+  const [fetchError, setFetchError] = useState("");
 
   // Controlled form inputs
   const [selectedDoctorId, setSelectedDoctorId] = useState("");
@@ -52,14 +29,19 @@ function BookAppointmentPage() {
   const [visitType, setVisitType] = useState("in-person");
 
   const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     async function fetchDoctors() {
       setLoadingDoctors(true);
+      setFetchError("");
+
       try {
-        const response = await fetch(`${API_BASE}/doctors`);
-        if (!response.ok) throw new Error("Failed to load doctors");
+        const response = await fetch(`${API_URL}/doctors`);
+        if (!response.ok) {
+          throw new Error("Failed to load doctors");
+        }
         const data = await response.json();
         const list = data.doctors || data;
         setDoctors(list);
@@ -67,9 +49,7 @@ function BookAppointmentPage() {
           setSelectedDoctorId(list[0]._id);
         }
       } catch {
-        // Fallback to sample doctors when backend is not yet implemented
-        setDoctors(SAMPLE_DOCTORS);
-        setSelectedDoctorId(SAMPLE_DOCTORS[0]._id);
+        setFetchError("Unable to load doctors. Please check the backend server.");
       } finally {
         setLoadingDoctors(false);
       }
@@ -88,11 +68,12 @@ function BookAppointmentPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setMessage("");
+    setSuccessMsg("");
+    setErrorMsg("");
     setSubmitting(true);
 
     try {
-      const response = await fetch(`${API_BASE}/appointments`, {
+      const response = await fetch(`${API_URL}/appointments`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -106,37 +87,21 @@ function BookAppointmentPage() {
         }),
       });
 
+      if (response.status === 401) {
+        logout();
+        navigate("/");
+        return;
+      }
+
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.message || "Booking failed");
       }
 
-      setMessage(`Appointment booked! No: ${data.appointmentNo || "Confirmed"}`);
+      const apptNo = data.appointmentNo || data.appointment?.appointmentNo;
+      setSuccessMsg(`Appointment booked! Appointment No: ${apptNo}`);
     } catch (err) {
-      if (err.message === "Failed to fetch" && selectedDoctor) {
-        // Save demo booking locally so MyAppointmentsPage shows it in Task 1
-        const existing = JSON.parse(
-          localStorage.getItem("medislot_demo_appointments") || "[]"
-        );
-        const newBooking = {
-          appointmentNo: `MS-${100 + existing.length + 1}`,
-          doctorName: selectedDoctor.name,
-          date,
-          timeSlot,
-          visitType,
-          status: "booked",
-          fee: payableFee,
-        };
-        localStorage.setItem(
-          "medislot_demo_appointments",
-          JSON.stringify([newBooking, ...existing])
-        );
-        setMessage(
-          `Demo appointment booked (${newBooking.appointmentNo}). View it in My Appointments.`
-        );
-      } else {
-        setMessage(err.message);
-      }
+      setErrorMsg(err.message || "Unable to book appointment.");
     } finally {
       setSubmitting(false);
     }
@@ -147,9 +112,10 @@ function BookAppointmentPage() {
       <div className="card form-card">
         <h2>Book Appointment</h2>
 
-        {loadingDoctors ? (
-          <p className="loading-text">Loading doctors...</p>
-        ) : (
+        {loadingDoctors && <p className="loading-text">Loading doctors...</p>}
+        {!loadingDoctors && fetchError && <p className="error-text">{fetchError}</p>}
+
+        {!loadingDoctors && !fetchError && (
           <form onSubmit={handleSubmit}>
             <div className="form-group">
               <label htmlFor="doctor">Doctor</label>
@@ -216,7 +182,8 @@ function BookAppointmentPage() {
           </form>
         )}
 
-        {message && <p className="info-text">{message}</p>}
+        {successMsg && <p className="info-text">{successMsg}</p>}
+        {errorMsg && <p className="error-text">{errorMsg}</p>}
       </div>
     </div>
   );
