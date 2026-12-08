@@ -23,3 +23,18 @@ Measured using `npm run build` (`vite build`) in `frontend/`:
 Our MediSlot REST API reaches **Level 2 (HTTP Verbs and Status Codes)** of the Richardson Maturity Model.
 It exposes resource-oriented URIs (`/api/v1/doctors`, `/api/v1/appointments`, `/api/v1/appointments/:id/cancel`) with semantically appropriate HTTP methods (`GET`, `POST`, `PATCH`) and standard HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`), without HATEOAS hypermedia links (Level 3).
 
+## Task 4: MongoDB + Mongoose Schema Design, Validation & Error Mapping
+
+- **Schemas (`{ timestamps: true }` on all three):**
+  - `User`: `name`, `email` (unique, lowercase), `password` (`select: false`), `phone` (10-digit regex), `role` (`patient | doctor | admin`).
+  - `Doctor`: `name`, `specialization`, `consultationFee` (`min: 100`, `max: 5000`), `isAvailable` (Boolean).
+  - `Appointment`: `appointmentNo` (unique), `patientId` (ref `User`), `doctorId` (ref `Doctor`), `date` (`Date`, stored at midnight UTC), `timeSlot` (8 allowed slots), `visitType`, `fee`, `status`.
+- **Compound Indexes on `Appointment`:**
+  - `{ doctorId: 1, date: 1, timeSlot: 1 }` (fast slot-clash lookup)
+  - `{ patientId: 1, date: -1 }` (fast patient history sorted newest first)
+- **Error Mapping (`errorHandler.js`):**
+  - `ValidationError` → `400` (`{ "success": false, "message": "Phone must be a 10-digit number", "errors": ["Phone must be a 10-digit number"] }`)
+  - Duplicate key (`11000`) → `409` (`{ "success": false, "message": "email already exists" }`)
+  - Invalid ObjectId (`CastError`) → `400` (`{ "success": false, "message": "Invalid _id: bad-object-id" }`)
+
+
