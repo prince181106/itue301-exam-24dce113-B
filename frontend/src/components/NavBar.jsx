@@ -21,13 +21,14 @@ function NavBar() {
       <div className="nav-links">
         {!token && <Link to="/">Login</Link>}
 
-        {token && (
+        {token && role !== "doctor" && (
           <>
             <Link to="/book">Book Appointment</Link>
             <Link to="/my-appointments">My Appointments</Link>
-            {role === "doctor" && <Link to="/doctor">Doctor Panel</Link>}
           </>
         )}
+
+        {token && role === "doctor" && <Link to="/doctor">Doctor Panel</Link>}
       </div>
 
       {token && (

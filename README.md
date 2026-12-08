@@ -17,3 +17,9 @@ Measured using `npm run build` (`vite build`) in `frontend/`:
 | After lazy loading (`React.lazy` + `Suspense`) | `dist/assets/index-K4Qt6omd.js` — `271.64 kB` (`gzip: 85.78 kB`) | `dist/assets/DoctorPanel-CNvFNMqY.js` — `1.85 kB` (`gzip: 0.68 kB`) |
 
 > Note: With `React.lazy`, `DoctorPanel` (`1.85 kB`) is split into its own chunk and is only downloaded by the browser when a doctor navigates to `/doctor`.
+
+## Task 3: Richardson Maturity Model
+
+Our MediSlot REST API reaches **Level 2 (HTTP Verbs and Status Codes)** of the Richardson Maturity Model.
+It exposes resource-oriented URIs (`/api/v1/doctors`, `/api/v1/appointments`, `/api/v1/appointments/:id/cancel`) with semantically appropriate HTTP methods (`GET`, `POST`, `PATCH`) and standard HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`), without HATEOAS hypermedia links (Level 3).
+

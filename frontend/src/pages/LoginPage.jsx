@@ -96,15 +96,12 @@ function LoginPage() {
     }
   }
 
-  // Helper for testing UI before backend is connected
-  function handleDemoLogin(demoRole) {
-    const demoUser =
-      demoRole === "doctor"
-        ? { name: "Dr. Asha Patel", email: "asha@medislot.com", role: "doctor" }
-        : { name: "Aarav Sharma", email: "aarav@medislot.com", role: "patient" };
-
-    login(demoUser, "demo-jwt-token");
-    navigate(demoRole === "doctor" ? "/doctor" : "/book");
+  // Fill seeded doctor credentials so Login gets a real JWT from the backend
+  function fillDoctorCredentials() {
+    setMode("login");
+    setEmail("doctor@medislot.com");
+    setPassword("doctor123");
+    setError("");
   }
 
   return (
@@ -225,21 +222,16 @@ function LoginPage() {
         )}
 
         <div className="demo-section">
-          <p className="demo-label">UI Preview (Offline Demo Login):</p>
+          <p className="demo-label">
+            Seeded Doctor Account: <code>doctor@medislot.com</code> / <code>doctor123</code>
+          </p>
           <div className="demo-buttons">
             <button
               type="button"
               className="btn-secondary"
-              onClick={() => handleDemoLogin("patient")}
+              onClick={fillDoctorCredentials}
             >
-              Demo Patient
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => handleDemoLogin("doctor")}
-            >
-              Demo Doctor
+              Fill Doctor Login
             </button>
           </div>
         </div>
