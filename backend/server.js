@@ -17,6 +17,9 @@ const app = express();
 // Connect to MongoDB
 connectDB();
 
+// Register event listeners once at server startup
+require("./listeners/reminderListener");
+
 // Global middleware
 app.use(cors());
 app.use(express.json());

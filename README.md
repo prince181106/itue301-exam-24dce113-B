@@ -37,4 +37,30 @@ It exposes resource-oriented URIs (`/api/v1/doctors`, `/api/v1/appointments`, `/
   - Duplicate key (`11000`) → `409` (`{ "success": false, "message": "email already exists" }`)
   - Invalid ObjectId (`CastError`) → `400` (`{ "success": false, "message": "Invalid _id: bad-object-id" }`)
 
+## Task 5: Caching, Event-Driven Background Work & Scaling Analysis
+
+### (b) `GET /api/v1/doctors` Cache Response-Time Evidence (`node-cache`, 60s TTL)
+
+| Run | `X-Cache: MISS` (ms) | `X-Cache: HIT` (ms) |
+| --- | --- | --- |
+| 1 | `6 ms` | `1 ms` |
+| 2 | `2 ms` | `1 ms` |
+| 3 | `3 ms` | `0 ms` |
+| **Average** | **`3.67 ms`** | **`0.67 ms`** |
+
+Cache hits are ~5.5× faster than cache misses because `node-cache` serves the doctor list directly from Node.js memory instead of querying MongoDB over the network.
+
+### (c) Event-Driven Background Reminder Console Evidence
+
+```text
+[REMINDER] start | 2026-12-08T09:26:39.766Z | Appointment MS1796721999764181 with Dr. Asha Patel on 2026-12-29 at 11:30
+[POST] /api/v1/appointments 201 9 ms
+[REMINDER] done  | 2026-12-08T09:26:41.774Z | SMS sent for MS1796721999764181
+```
+
+### (d) Scaling Analysis (3 Instances Behind a Load Balancer)
+
+Running 3 instances breaks **stateless service design** because `node-cache` and `EventEmitter` keep state inside each individual Node process. First, `node-cache` causes stale reads across instances (invalidating on instance 1 leaves stale data on instances 2 and 3), so it must be replaced with a shared external cache like **Redis**. Second, an in-process `EventEmitter` only runs inside the instance that received the request and loses pending 2-second reminders if that instance crashes, so it should be replaced with a durable message queue such as **BullMQ (Redis)** or **RabbitMQ**. Third, a separate `findOne` + `create` slot-clash check has a race condition when two patients book the same slot simultaneously on different instances, which must be solved by adding a **MongoDB partial unique index** on `{ doctorId: 1, date: 1, timeSlot: 1 }` where `status: { $ne: "cancelled" }`.
+
+
 

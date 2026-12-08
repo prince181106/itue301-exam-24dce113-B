@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Appointment = require("../models/Appointment");
 const Doctor = require("../models/Doctor");
+const appointmentEvents = require("../events/appointmentEvents");
 
 const NEXT_STATUS_MAP = {
   booked: "checked-in",
@@ -51,7 +52,7 @@ async function bookAppointment(req, res, next) {
     const randomDigits = Math.floor(100 + Math.random() * 900);
     const appointmentNo = `MS${Date.now()}${randomDigits}`;
 
-    // (e) Save and return 201
+    // (e) Save appointment, emit background reminder event, and return 201
     const appointment = await Appointment.create({
       appointmentNo,
       patientId: req.user.id,
@@ -61,6 +62,13 @@ async function bookAppointment(req, res, next) {
       visitType,
       fee,
       status: "booked",
+    });
+
+    appointmentEvents.emit("appointment-booked", {
+      appointmentNo: appointment.appointmentNo,
+      doctorName: doctor.name,
+      date,
+      timeSlot,
     });
 
     res.status(201).json({
